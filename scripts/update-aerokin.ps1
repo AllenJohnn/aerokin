@@ -15,6 +15,28 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Invoke-NativeStep {
+    param(
+        [Parameter(Mandatory = $true)]
+        [scriptblock]$Command,
+        [Parameter(Mandatory = $true)]
+        [string]$FailureMessage
+    )
+
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $Command 2>&1 | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "`n[ERROR] $FailureMessage (exit code $LASTEXITCODE)" -ForegroundColor Red
+            return $false
+        }
+        return $true
+    } finally {
+        $ErrorActionPreference = $prevPref
+    }
+}
+
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoDir = [System.IO.Path]::GetFullPath((Split-Path -Parent $ScriptDir))
 
@@ -41,11 +63,8 @@ Start-Sleep -Seconds 1
 Write-Host "[2/5] Pulling latest repository updates (git pull)..." -ForegroundColor Yellow
 Push-Location $RepoDir
 try {
-    $pullOutput = git pull 2>&1
-    Write-Host $pullOutput
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "`n[ERROR] git pull failed. Any local changes were preserved untouched." -ForegroundColor Red
-        Write-Host "Please resolve git state or check network connection, then rerun update-aerokin.cmd." -ForegroundColor Red
+    $ok = Invoke-NativeStep -Command { git pull } -FailureMessage "git pull failed. Any local changes were preserved untouched. Please resolve git state or check network connection, then rerun update-aerokin.cmd."
+    if (-not $ok) {
         Pop-Location
         exit 1
     }
@@ -58,10 +77,8 @@ try {
 # 3. pnpm install
 Write-Host "`n[3/5] Installing package dependencies (pnpm install --frozen-lockfile)..." -ForegroundColor Yellow
 try {
-    $installOutput = pnpm install --frozen-lockfile 2>&1
-    Write-Host $installOutput
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "`n[ERROR] pnpm install failed. Please check package dependencies." -ForegroundColor Red
+    $ok = Invoke-NativeStep -Command { pnpm install --frozen-lockfile } -FailureMessage "pnpm install failed. Please check package dependencies."
+    if (-not $ok) {
         Pop-Location
         exit 1
     }
@@ -74,10 +91,8 @@ try {
 # 4. Rebuild all packages
 Write-Host "`n[4/5] Recompiling all AeroKin packages (pnpm run build)..." -ForegroundColor Yellow
 try {
-    $buildOutput = pnpm run build 2>&1
-    Write-Host $buildOutput
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "`n[ERROR] Build failed. Please inspect build output above." -ForegroundColor Red
+    $ok = Invoke-NativeStep -Command { pnpm run build } -FailureMessage "Build failed. Please inspect build output above."
+    if (-not $ok) {
         Pop-Location
         exit 1
     }

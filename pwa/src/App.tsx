@@ -1,5 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { AerokinLogo } from '@ui';
 import { useAerokinSocket } from './hooks/useAerokinSocket';
 import { ManualTokenModal } from './components/ManualTokenModal';
@@ -80,6 +80,9 @@ const NAV_ITEM_DEFS: Record<NavSectionId, { label: string; icon: React.Component
 };
 
 const STORAGE_SEEK_METHOD_KEY = 'aerokin_seek_method';
+const STORAGE_VOLUME_STEP_KEY = 'aerokin_volume_step';
+const STORAGE_LEFT_HANDED_KEY = 'aerokin_left_handed';
+const STORAGE_REDUCE_MOTION_KEY = 'aerokin_reduce_motion';
 
 export const App: React.FC = () => {
   // Always true dark mode
@@ -124,6 +127,43 @@ export const App: React.FC = () => {
     localStorage.setItem(STORAGE_SEEK_METHOD_KEY, method);
   };
 
+  // 2b. Media Volume Step, Left-Handed Layout & Reduce Motion Override
+  const [volumeStep, setVolumeStep] = useState<number>(() => {
+    if (typeof window === 'undefined') return 5;
+    const saved = Number(localStorage.getItem(STORAGE_VOLUME_STEP_KEY) || 5);
+    return [1, 2, 5, 10].includes(saved) ? saved : 5;
+  });
+
+  const handleVolumeStepChange = (step: number) => {
+    const valid = [1, 2, 5, 10].includes(step) ? step : 5;
+    setVolumeStep(valid);
+    localStorage.setItem(STORAGE_VOLUME_STEP_KEY, String(valid));
+  };
+
+  const [leftHandedLayout, setLeftHandedLayout] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem(STORAGE_LEFT_HANDED_KEY) === 'true';
+  });
+
+  const handleLeftHandedLayoutChange = (enabled: boolean) => {
+    setLeftHandedLayout(enabled);
+    localStorage.setItem(STORAGE_LEFT_HANDED_KEY, String(enabled));
+  };
+
+  const [reduceMotionOverride, setReduceMotionOverride] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem(STORAGE_REDUCE_MOTION_KEY) === 'true';
+  });
+
+  const handleReduceMotionOverrideChange = (enabled: boolean) => {
+    setReduceMotionOverride(enabled);
+    localStorage.setItem(STORAGE_REDUCE_MOTION_KEY, String(enabled));
+  };
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('reduce-motion', reduceMotionOverride);
+  }, [reduceMotionOverride]);
+
   // 3. Desktop Remote Settings
   const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(() =>
     loadDesktopSettings()
@@ -164,6 +204,9 @@ export const App: React.FC = () => {
   const handleResetAllSettings = () => {
     handleResetTrackpadConfig();
     handleSeekMethodChange('auto');
+    handleVolumeStepChange(5);
+    handleLeftHandedLayoutChange(false);
+    handleReduceMotionOverrideChange(false);
     handleDesktopSettingsChange({
       defaultPreset: 'balanced',
       fpsCap: 30,
@@ -615,6 +658,12 @@ export const App: React.FC = () => {
           onResetTrackpadConfig={handleResetTrackpadConfig}
           seekMethod={seekMethod}
           onSeekMethodChange={handleSeekMethodChange}
+          volumeStep={volumeStep}
+          onVolumeStepChange={handleVolumeStepChange}
+          leftHandedLayout={leftHandedLayout}
+          onLeftHandedLayoutChange={handleLeftHandedLayoutChange}
+          reduceMotionOverride={reduceMotionOverride}
+          onReduceMotionOverrideChange={handleReduceMotionOverrideChange}
           token={pairingCode || token}
           deviceId={deviceId}
           deviceName={deviceName}
@@ -636,501 +685,518 @@ export const App: React.FC = () => {
   // Full-viewport focused Desktop Remote viewer
   if (activeTab === 'desktop') {
     return (
-      <Suspense
-        fallback={
-          <div className="h-full w-full bg-black flex items-center justify-center text-xs font-mono text-muted-foreground">
-            Loading Desktop Remote...
-          </div>
-        }
-      >
-        <DesktopViewer
-          host={host}
-          deviceId={deviceId}
-          credential={credential}
-          isHosted={isHosted}
-          active={activeTab === 'desktop'}
-          monitors={desktopMonitors}
-          desktopStatus={desktopStatus}
-          desktopSettings={desktopSettings}
-          onUpdateDesktopSettings={handleDesktopSettingsChange}
-          onClose={() => setActiveTab('trackpad')}
-          sendAbsMove={sendAbsMove}
-          sendAbsClick={sendAbsClick}
-          sendAbsButton={sendAbsButton}
-          sendMove={sendMove}
-          sendClick={sendClick}
-          sendButton={sendButton}
-          sendScroll={sendScroll}
-          sendKey={sendKey}
-          sendText={sendText}
-          startDesktopStream={startDesktopStream}
-          stopDesktopStream={stopDesktopStream}
-          onRunLatencyTest={runLatencyTest}
-        />
-      </Suspense>
+      <MotionConfig reducedMotion={reduceMotionOverride ? 'always' : 'user'}>
+        <Suspense
+          fallback={
+            <div className="h-full w-full bg-black flex items-center justify-center text-xs font-mono text-muted-foreground">
+              Loading Desktop Remote...
+            </div>
+          }
+        >
+          <DesktopViewer
+            host={host}
+            deviceId={deviceId}
+            credential={credential}
+            isHosted={isHosted}
+            active={activeTab === 'desktop'}
+            monitors={desktopMonitors}
+            desktopStatus={desktopStatus}
+            desktopSettings={desktopSettings}
+            leftHanded={leftHandedLayout}
+            onUpdateDesktopSettings={handleDesktopSettingsChange}
+            onClose={() => setActiveTab('trackpad')}
+            sendAbsMove={sendAbsMove}
+            sendAbsClick={sendAbsClick}
+            sendAbsButton={sendAbsButton}
+            sendMove={sendMove}
+            sendClick={sendClick}
+            sendButton={sendButton}
+            sendScroll={sendScroll}
+            sendKey={sendKey}
+            sendText={sendText}
+            startDesktopStream={startDesktopStream}
+            stopDesktopStream={stopDesktopStream}
+            onRunLatencyTest={runLatencyTest}
+          />
+        </Suspense>
+      </MotionConfig>
     );
   }
 
   return (
-    <div className="relative flex flex-col h-[100dvh] w-full bg-bg text-foreground overflow-hidden pt-safe pb-safe select-none touch-none">
-      {/* iOS Safari Tab Eviction Hint */}
-      {showSafariTabHint && (
-        <div className="flex items-center justify-between px-3 py-2 bg-raised border-b border-border text-xs text-muted-foreground z-40">
-          <div className="flex items-center gap-2 truncate">
-            <span className="text-[#FF5A1F] font-semibold">Tip:</span>
-            <span className="truncate">
-              Add to Home Screen for instant connection that iOS won't evict.
-            </span>
+    <MotionConfig reducedMotion={reduceMotionOverride ? 'always' : 'user'}>
+      <div className="relative flex flex-col h-[100dvh] w-full bg-bg text-foreground overflow-hidden pt-safe pb-safe select-none touch-none">
+        {/* iOS Safari Tab Eviction Hint */}
+        {showSafariTabHint && (
+          <div className="flex items-center justify-between px-3 py-2 bg-raised border-b border-border text-xs text-muted-foreground z-40">
+            <div className="flex items-center gap-2 truncate">
+              <span className="text-[#FF5A1F] font-semibold">Tip:</span>
+              <span className="truncate">
+                Add to Home Screen for instant connection that iOS won't evict.
+              </span>
+            </div>
+            <button
+              onClick={dismissSafariTabHint}
+              className="ml-2 text-muted-foreground hover:text-foreground p-1 text-sm leading-none"
+              aria-label="Dismiss hint"
+            >
+              ✕
+            </button>
           </div>
-          <button
-            onClick={dismissSafariTabHint}
-            className="ml-2 text-muted-foreground hover:text-foreground p-1 text-sm leading-none"
-            aria-label="Dismiss hint"
-          >
-            ✕
-          </button>
-        </div>
-      )}
+        )}
 
-      {/* Top Bar: logo mark left, small connection status center-left, settings icon right */}
-      <header className="flex items-center justify-between px-gutter h-13 min-h-[52px] border-b border-border bg-bg z-30">
-        <div className="flex items-center gap-3">
-          {/* Subview Back Button OR Logo */}
-          {!navConfig.pinned.includes(activeTab) && activeTab !== 'more' ? (
-            <div className="flex items-center gap-2">
+        {/* Top Bar: logo mark left, small connection status center-left, settings icon right */}
+        <header
+          className={`flex items-center justify-between px-gutter h-13 min-h-[52px] border-b border-border bg-bg z-30 ${
+            leftHandedLayout ? 'flex-row-reverse' : ''
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            {/* Subview Back Button OR Logo */}
+            {!navConfig.pinned.includes(activeTab) && activeTab !== 'more' ? (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setActiveTab('more');
+                  }}
+                  className="flex items-center gap-1 text-xs text-[#FF5A1F] hover:underline font-medium min-h-[44px] min-w-[44px] -ml-2 px-2 active:opacity-70 transition-opacity"
+                  aria-label="Back to More menu"
+                >
+                  <CaretLeft size={18} weight="bold" />
+                  <span>More</span>
+                </button>
+                <span className="text-sm font-semibold text-foreground truncate max-w-[160px]">
+                  {NAV_ITEM_DEFS[activeTab]?.label || 'Tool'}
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center flex-shrink-0">
+                <div className="min-[400px]:hidden">
+                  <AerokinLogo size={24} />
+                </div>
+                <div className="hidden min-[400px]:block">
+                  <AerokinLogo size={24} withWordmark />
+                </div>
+              </div>
+            )}
+
+            {/* Small connection status: dot + latency / status */}
+            <ConnectionModeBadge
+              status={status}
+              latency={latency}
+              bitrateKbps={desktopStats?.bitrateKbps}
+              fps={desktopStats?.fps}
+              onOpenSettings={() => setShowSettingsDrawer(true)}
+            />
+
+            {/* Active PC Switcher Pill */}
+            {activePc?.name && (
               <button
                 onClick={() => {
                   triggerHaptic('light');
-                  setActiveTab('more');
+                  setShowSettingsDrawer(true);
                 }}
-                className="flex items-center gap-1 text-xs text-[#FF5A1F] hover:underline font-medium min-h-[44px] min-w-[44px] -ml-2 px-2 active:opacity-70 transition-opacity"
-                aria-label="Back to More menu"
+                className="hidden min-[480px]:flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border/40 bg-card hover:border-border text-[11px] font-mono text-muted-foreground hover:text-foreground transition-all cursor-pointer truncate max-w-[140px]"
+                title={`Active Computer: ${activePc.name}. Tap to switch or manage PCs.`}
+                aria-label="Active computer"
               >
-                <CaretLeft size={18} weight="bold" />
-                <span>More</span>
+                <Desktop size={12} className="text-[#FF5A1F] flex-shrink-0" weight="fill" />
+                <span className="truncate">{activePc.name}</span>
               </button>
-              <span className="text-sm font-semibold text-foreground truncate max-w-[160px]">
-                {NAV_ITEM_DEFS[activeTab]?.label || 'Tool'}
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center flex-shrink-0">
-              <div className="min-[400px]:hidden">
-                <AerokinLogo size={24} />
-              </div>
-              <div className="hidden min-[400px]:block">
-                <AerokinLogo size={24} withWordmark />
-              </div>
-            </div>
-          )}
+            )}
+          </div>
 
-          {/* Small connection status: dot + latency / status */}
-          <ConnectionModeBadge
-            status={status}
-            latency={latency}
-            bitrateKbps={desktopStats?.bitrateKbps}
-            fps={desktopStats?.fps}
-            onOpenSettings={() => setShowSettingsDrawer(true)}
-          />
+          {/* Right side: Paste to PC + Settings icon + optional simulator toggle */}
+          <div className="flex items-center gap-1.5">
+            {status === 'connected' && (
+              <button
+                onClick={async () => {
+                  try {
+                    if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+                      const text = await navigator.clipboard.readText();
+                      if (text && text.trim()) {
+                        triggerHaptic('medium');
+                        sendText(text);
+                      }
+                    }
+                  } catch {}
+                }}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-full border border-border/50 bg-card hover:bg-raised text-[11px] font-medium text-foreground active:scale-95 transition-all cursor-pointer"
+                title="Paste iPhone clipboard directly into active PC window"
+                aria-label="Paste to PC"
+              >
+                <ClipboardText size={13} className="text-[#FF5A1F]" />
+                <span className="hidden min-[360px]:inline">Paste to PC</span>
+              </button>
+            )}
 
-          {/* Active PC Switcher Pill */}
-          {activePc?.name && (
+            {!isHosted &&
+              typeof window !== 'undefined' &&
+              window.matchMedia('(min-width: 768px)').matches && (
+                <button
+                  onClick={() => setIsDesktopMode(true)}
+                  className="w-10 h-10 min-w-[48px] min-h-[48px] rounded-xl text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors"
+                  title="Desktop pairing station"
+                  aria-label="Desktop station"
+                >
+                  <Monitor size={18} />
+                </button>
+              )}
+
             <button
               onClick={() => {
                 triggerHaptic('light');
                 setShowSettingsDrawer(true);
               }}
-              className="hidden min-[480px]:flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border/40 bg-card hover:border-border text-[11px] font-mono text-muted-foreground hover:text-foreground transition-all cursor-pointer truncate max-w-[140px]"
-              title={`Active Computer: ${activePc.name}. Tap to switch or manage PCs.`}
-              aria-label="Active computer"
+              className="w-10 h-10 min-w-[48px] min-h-[48px] rounded-xl text-muted-foreground hover:text-foreground active:scale-[0.97] flex items-center justify-center transition-transform cursor-pointer"
+              title="Settings"
+              aria-label="Settings"
             >
-              <Desktop size={12} className="text-[#FF5A1F] flex-shrink-0" weight="fill" />
-              <span className="truncate">{activePc.name}</span>
+              <Gear size={20} />
             </button>
-          )}
-        </div>
+          </div>
+        </header>
 
-        {/* Right side: Paste to PC + Settings icon + optional simulator toggle */}
-        <div className="flex items-center gap-1.5">
-          {status === 'connected' && (
-            <button
-              onClick={async () => {
-                try {
-                  if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
-                    const text = await navigator.clipboard.readText();
-                    if (text && text.trim()) {
-                      triggerHaptic('medium');
-                      sendText(text);
-                    }
-                  }
-                } catch {}
-              }}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-full border border-border/50 bg-card hover:bg-raised text-[11px] font-medium text-foreground active:scale-95 transition-all cursor-pointer"
-              title="Paste iPhone clipboard directly into active PC window"
-              aria-label="Paste to PC"
-            >
-              <ClipboardText size={13} className="text-[#FF5A1F]" />
-              <span className="hidden min-[360px]:inline">Paste to PC</span>
-            </button>
-          )}
-
-          {!isHosted &&
-            typeof window !== 'undefined' &&
-            window.matchMedia('(min-width: 768px)').matches && (
-              <button
-                onClick={() => setIsDesktopMode(true)}
-                className="w-10 h-10 min-w-[48px] min-h-[48px] rounded-xl text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors"
-                title="Desktop pairing station"
-                aria-label="Desktop station"
+        {/* Main Tab Content */}
+        <main className="flex-1 w-full overflow-hidden relative z-10 flex flex-col">
+          <AnimatePresence mode="wait">
+            {activeTab === 'trackpad' && (
+              <motion.div
+                key="trackpad"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="h-full w-full flex flex-col"
               >
-                <Monitor size={18} />
-              </button>
+                <TrackpadTab
+                  sendMove={sendMove}
+                  sendClick={sendClick}
+                  sendButton={sendButton}
+                  sendScroll={sendScroll}
+                  sendKey={sendKey}
+                  sendText={sendText}
+                  isConnected={status === 'connected'}
+                  onOpenSettings={() => setShowSettingsDrawer(true)}
+                  trackpadConfig={trackpadConfig}
+                  leftHanded={leftHandedLayout}
+                />
+              </motion.div>
             )}
 
-          <button
-            onClick={() => {
-              triggerHaptic('light');
-              setShowSettingsDrawer(true);
-            }}
-            className="w-10 h-10 min-w-[48px] min-h-[48px] rounded-xl text-muted-foreground hover:text-foreground active:scale-[0.97] flex items-center justify-center transition-transform cursor-pointer"
-            title="Settings"
-            aria-label="Settings"
-          >
-            <Gear size={20} />
-          </button>
-        </div>
-      </header>
-
-      {/* Main Tab Content */}
-      <main className="flex-1 w-full overflow-hidden relative z-10 flex flex-col">
-        <AnimatePresence mode="wait">
-          {activeTab === 'trackpad' && (
-            <motion.div
-              key="trackpad"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="h-full w-full flex flex-col"
-            >
-              <TrackpadTab
-                sendMove={sendMove}
-                sendClick={sendClick}
-                sendButton={sendButton}
-                sendScroll={sendScroll}
-                sendKey={sendKey}
-                sendText={sendText}
-                isConnected={status === 'connected'}
-                onOpenSettings={() => setShowSettingsDrawer(true)}
-                trackpadConfig={trackpadConfig}
-              />
-            </motion.div>
-          )}
-
-          {activeTab === 'media' && (
-            <motion.div
-              key="media"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="h-full w-full flex flex-col"
-            >
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
-                    Loading Media Controls...
-                  </div>
-                }
+            {activeTab === 'media' && (
+              <motion.div
+                key="media"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="h-full w-full flex flex-col"
               >
-                <MediaTab
-                  nowPlaying={nowPlaying}
-                  sessions={sessions}
-                  volume={volume}
-                  muted={muted}
-                  sendMedia={sendMedia}
-                  sendSeekBy={sendSeekBy}
-                  sendSeekTo={sendSeekTo}
-                  sendSession={sendSession}
-                  sendSetVolume={sendSetVolume}
-                  seekMethod={seekMethod}
-                  onOpenSettings={() => setShowSettingsDrawer(true)}
-                />
-              </Suspense>
-            </motion.div>
-          )}
-
-          {activeTab === 'more' && (
-            <motion.div
-              key="more"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="h-full w-full flex flex-col overflow-hidden"
-            >
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
-                    Loading More Tools...
-                  </div>
-                }
-              >
-                <MoreLauncher
-                  onSelectSection={handleSelectMoreSection}
-                  systemSummary={
-                    systemStats
-                      ? `${systemStats.cpu.totalPercent.toFixed(0)}% CPU • ${(systemStats.ram.usedBytes / 1e9).toFixed(1)} GB RAM`
-                      : undefined
+                <Suspense
+                  fallback={
+                    <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
+                      Loading Media Controls...
+                    </div>
                   }
-                  clipboardCount={lastClipboardLength ?? undefined}
-                  activeWindow={nowPlaying?.app}
-                />
-              </Suspense>
-            </motion.div>
-          )}
-
-          {activeTab === 'screenshot' && (
-            <motion.div
-              key="screenshot"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="h-full w-full flex flex-col overflow-hidden"
-            >
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
-                    Loading Screenshot Tool...
-                  </div>
-                }
-              >
-                <ScreenshotTab
-                  onRequestScreenshot={requestScreenshot}
-                  lastScreenshot={lastScreenshot}
-                  monitors={desktopMonitors}
-                  onSendToPcClipboard={setClipboard}
-                  featureEnabled={featureFlags.screenshot}
-                />
-              </Suspense>
-            </motion.div>
-          )}
-
-          {activeTab === 'system' && (
-            <motion.div
-              key="system"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="h-full w-full flex flex-col overflow-hidden"
-            >
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
-                    Loading System Stats...
-                  </div>
-                }
-              >
-                <SystemTab
-                  stats={systemStats}
-                  onSubscribe={subscribeStats}
-                  onUnsubscribe={unsubscribeStats}
-                />
-              </Suspense>
-            </motion.div>
-          )}
-
-          {activeTab === 'clipboard' && (
-            <motion.div
-              key="clipboard"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="h-full w-full flex flex-col overflow-hidden"
-            >
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
-                    Loading Clipboard Sync...
-                  </div>
-                }
-              >
-                <ClipboardTab
-                  onGetPcClipboard={getClipboard}
-                  onSetPcClipboard={setClipboard}
-                  onSetPcClipboardAndPaste={setClipboardAndPaste}
-                  onClearHistory={clearClipboardHistory}
-                  pcClipboardText={lastClipboardText}
-                  pcClipboardLength={lastClipboardLength}
-                  clipboardError={clipboardError}
-                  featureEnabled={featureFlags.clipboard}
-                />
-              </Suspense>
-            </motion.div>
-          )}
-
-          {activeTab === 'actions' && (
-            <motion.div
-              key="actions"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="h-full w-full flex flex-col overflow-hidden"
-            >
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
-                    Loading Quick Actions...
-                  </div>
-                }
-              >
-                <QuickActionsTab
-                  onExecuteAction={executeQuickAction}
-                  onRequestLauncherList={requestLauncherList}
-                  lastActionResult={lastActionResult}
-                  launcherEntries={launcherEntries}
-                  onNavigateToScreenshot={() => setActiveTab('screenshot')}
-                  featureEnabled={featureFlags.quickActions}
-                  launcherEnabled={featureFlags.launcher}
-                />
-              </Suspense>
-            </motion.div>
-          )}
-
-          {activeTab === 'present' && (
-            <motion.div
-              key="present"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="h-full w-full flex flex-col overflow-hidden"
-            >
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
-                    Loading Presentation Remote...
-                  </div>
-                }
-              >
-                <PresentTab onSendKey={sendKey} onSendMove={sendMove} />
-              </Suspense>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </main>
-
-      {/* Dynamic Bottom Nav: Up to 4 pinned tabs */}
-      <nav className="px-gutter pt-1 pb-safe flex justify-center z-20 bg-bg border-t border-border">
-        <div className="relative flex items-center w-full max-w-sm h-14">
-          {navConfig.pinned.map((tabId: NavSectionId) => {
-            const def = NAV_ITEM_DEFS[tabId];
-            if (!def) return null;
-            const Icon = def.icon;
-            const isTabActive =
-              activeTab === tabId || (!navConfig.pinned.includes(activeTab) && tabId === 'more');
-
-            return (
-              <button
-                key={tabId}
-                onClick={() => handleTabChange(tabId)}
-                className={`relative flex-1 flex flex-col items-center justify-center py-1.5 h-12 rounded-xl transition-colors z-10 cursor-pointer min-h-[48px] ${
-                  isTabActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
-                }`}
-                aria-selected={isTabActive}
-                role="tab"
-              >
-                {isTabActive && (
-                  <motion.div
-                    layoutId="activeTabIndicator"
-                    transition={{ type: 'spring', stiffness: 400, damping: 34 }}
-                    className="absolute inset-0 rounded-xl bg-surface border border-border"
+                >
+                  <MediaTab
+                    nowPlaying={nowPlaying}
+                    sessions={sessions}
+                    volume={volume}
+                    volumeStep={volumeStep}
+                    muted={muted}
+                    sendMedia={sendMedia}
+                    sendSeekBy={sendSeekBy}
+                    sendSeekTo={sendSeekTo}
+                    sendSession={sendSession}
+                    sendSetVolume={sendSetVolume}
+                    seekMethod={seekMethod}
+                    onOpenSettings={() => setShowSettingsDrawer(true)}
                   />
-                )}
-                <Icon
-                  size={20}
-                  className={`z-10 transition-colors ${
-                    isTabActive ? 'text-accent' : 'text-muted-foreground'
+                </Suspense>
+              </motion.div>
+            )}
+
+            {activeTab === 'more' && (
+              <motion.div
+                key="more"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="h-full w-full flex flex-col overflow-hidden"
+              >
+                <Suspense
+                  fallback={
+                    <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
+                      Loading More Tools...
+                    </div>
+                  }
+                >
+                  <MoreLauncher
+                    onSelectSection={handleSelectMoreSection}
+                    systemSummary={
+                      systemStats
+                        ? `${systemStats.cpu.totalPercent.toFixed(0)}% CPU • ${(systemStats.ram.usedBytes / 1e9).toFixed(1)} GB RAM`
+                        : undefined
+                    }
+                    clipboardCount={lastClipboardLength ?? undefined}
+                    activeWindow={nowPlaying?.app}
+                  />
+                </Suspense>
+              </motion.div>
+            )}
+
+            {activeTab === 'screenshot' && (
+              <motion.div
+                key="screenshot"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="h-full w-full flex flex-col overflow-hidden"
+              >
+                <Suspense
+                  fallback={
+                    <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
+                      Loading Screenshot Tool...
+                    </div>
+                  }
+                >
+                  <ScreenshotTab
+                    onRequestScreenshot={requestScreenshot}
+                    lastScreenshot={lastScreenshot}
+                    monitors={desktopMonitors}
+                    onSendToPcClipboard={setClipboard}
+                    featureEnabled={featureFlags.screenshot}
+                  />
+                </Suspense>
+              </motion.div>
+            )}
+
+            {activeTab === 'system' && (
+              <motion.div
+                key="system"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="h-full w-full flex flex-col overflow-hidden"
+              >
+                <Suspense
+                  fallback={
+                    <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
+                      Loading System Stats...
+                    </div>
+                  }
+                >
+                  <SystemTab
+                    stats={systemStats}
+                    onSubscribe={subscribeStats}
+                    onUnsubscribe={unsubscribeStats}
+                  />
+                </Suspense>
+              </motion.div>
+            )}
+
+            {activeTab === 'clipboard' && (
+              <motion.div
+                key="clipboard"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="h-full w-full flex flex-col overflow-hidden"
+              >
+                <Suspense
+                  fallback={
+                    <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
+                      Loading Clipboard Sync...
+                    </div>
+                  }
+                >
+                  <ClipboardTab
+                    onGetPcClipboard={getClipboard}
+                    onSetPcClipboard={setClipboard}
+                    onSetPcClipboardAndPaste={setClipboardAndPaste}
+                    onClearHistory={clearClipboardHistory}
+                    pcClipboardText={lastClipboardText}
+                    pcClipboardLength={lastClipboardLength}
+                    clipboardError={clipboardError}
+                    featureEnabled={featureFlags.clipboard}
+                  />
+                </Suspense>
+              </motion.div>
+            )}
+
+            {activeTab === 'actions' && (
+              <motion.div
+                key="actions"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="h-full w-full flex flex-col overflow-hidden"
+              >
+                <Suspense
+                  fallback={
+                    <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
+                      Loading Quick Actions...
+                    </div>
+                  }
+                >
+                  <QuickActionsTab
+                    onExecuteAction={executeQuickAction}
+                    onRequestLauncherList={requestLauncherList}
+                    lastActionResult={lastActionResult}
+                    launcherEntries={launcherEntries}
+                    onNavigateToScreenshot={() => setActiveTab('screenshot')}
+                    featureEnabled={featureFlags.quickActions}
+                    launcherEnabled={featureFlags.launcher}
+                  />
+                </Suspense>
+              </motion.div>
+            )}
+
+            {activeTab === 'present' && (
+              <motion.div
+                key="present"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="h-full w-full flex flex-col overflow-hidden"
+              >
+                <Suspense
+                  fallback={
+                    <div className="flex-1 flex items-center justify-center text-xs font-mono text-muted-foreground">
+                      Loading Presentation Remote...
+                    </div>
+                  }
+                >
+                  <PresentTab onSendKey={sendKey} onSendMove={sendMove} />
+                </Suspense>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
+
+        {/* Dynamic Bottom Nav: Up to 4 pinned tabs */}
+        <nav className="px-gutter pt-1 pb-safe flex justify-center z-20 bg-bg border-t border-border">
+          <div className="relative flex items-center w-full max-w-sm h-14">
+            {navConfig.pinned.map((tabId: NavSectionId) => {
+              const def = NAV_ITEM_DEFS[tabId];
+              if (!def) return null;
+              const Icon = def.icon;
+              const isTabActive =
+                activeTab === tabId || (!navConfig.pinned.includes(activeTab) && tabId === 'more');
+
+              return (
+                <button
+                  key={tabId}
+                  onClick={() => handleTabChange(tabId)}
+                  className={`relative flex-1 flex flex-col items-center justify-center py-1.5 h-12 rounded-xl transition-colors z-10 cursor-pointer min-h-[48px] ${
+                    isTabActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                   }`}
-                />
-                <span className="z-10 text-[11px] font-medium leading-tight mt-0.5 whitespace-nowrap">
-                  {def.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+                  aria-selected={isTabActive}
+                  role="tab"
+                >
+                  {isTabActive && (
+                    <motion.div
+                      layoutId="activeTabIndicator"
+                      transition={{ type: 'spring', stiffness: 400, damping: 34 }}
+                      className="absolute inset-0 rounded-xl bg-surface border border-border"
+                    />
+                  )}
+                  <Icon
+                    size={20}
+                    className={`z-10 transition-colors ${
+                      isTabActive ? 'text-accent' : 'text-muted-foreground'
+                    }`}
+                  />
+                  <span className="z-10 text-[11px] font-medium leading-tight mt-0.5 whitespace-nowrap">
+                    {def.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
 
-      {/* Settings Vaul Sheet (Lazy Loaded) */}
-      <Suspense fallback={null}>
-        <SettingsDrawer
-          isOpen={showSettingsDrawer}
-          onOpenChange={setShowSettingsDrawer}
-          navConfig={navConfig}
-          onNavConfigChange={handleNavConfigChange}
-          trackpadConfig={trackpadConfig}
-          onTrackpadConfigChange={handleTrackpadConfigChange}
-          onResetTrackpadConfig={handleResetTrackpadConfig}
-          seekMethod={seekMethod}
-          onSeekMethodChange={handleSeekMethodChange}
-          desktopSettings={desktopSettings}
-          onDesktopSettingsChange={handleDesktopSettingsChange}
-          token={pairingCode || token}
-          deviceId={deviceId}
-          deviceName={deviceName}
-          devices={devices}
-          onRenameDevice={renameDevice}
-          onRevokeDevice={revokeDevice}
-          onRevokeAllDevices={revokeAllDevices}
-          onLogout={logout}
-          onUnpairThisDevice={unpairThisDevice}
-          onOpenAuthModal={() => setShowAuthModal(true)}
-          onSwitchPc={switchPc}
-          onPairNewPc={() => setShowAuthModal(true)}
-          status={status}
-          host={host}
-          latency={latency}
-          desktopStats={desktopStats}
-          lastCloseCode={lastCloseCode}
-          lastCloseReason={lastCloseReason}
-          agentLogs={agentLogs}
-          onRequestAgentLogs={requestAgentLogs}
-          onRunLatencyTest={runLatencyTest}
-          onResetAllSettings={handleResetAllSettings}
-        />
-      </Suspense>
+        {/* Settings Vaul Sheet (Lazy Loaded) */}
+        <Suspense fallback={null}>
+          <SettingsDrawer
+            isOpen={showSettingsDrawer}
+            onOpenChange={setShowSettingsDrawer}
+            navConfig={navConfig}
+            onNavConfigChange={handleNavConfigChange}
+            trackpadConfig={trackpadConfig}
+            onTrackpadConfigChange={handleTrackpadConfigChange}
+            onResetTrackpadConfig={handleResetTrackpadConfig}
+            seekMethod={seekMethod}
+            onSeekMethodChange={handleSeekMethodChange}
+            volumeStep={volumeStep}
+            onVolumeStepChange={handleVolumeStepChange}
+            leftHandedLayout={leftHandedLayout}
+            onLeftHandedLayoutChange={handleLeftHandedLayoutChange}
+            reduceMotionOverride={reduceMotionOverride}
+            onReduceMotionOverrideChange={handleReduceMotionOverrideChange}
+            desktopSettings={desktopSettings}
+            onDesktopSettingsChange={handleDesktopSettingsChange}
+            token={pairingCode || token}
+            deviceId={deviceId}
+            deviceName={deviceName}
+            devices={devices}
+            onRenameDevice={renameDevice}
+            onRevokeDevice={revokeDevice}
+            onRevokeAllDevices={revokeAllDevices}
+            onLogout={logout}
+            onUnpairThisDevice={unpairThisDevice}
+            onOpenAuthModal={() => setShowAuthModal(true)}
+            onSwitchPc={switchPc}
+            onPairNewPc={() => setShowAuthModal(true)}
+            status={status}
+            host={host}
+            latency={latency}
+            desktopStats={desktopStats}
+            lastCloseCode={lastCloseCode}
+            lastCloseReason={lastCloseReason}
+            agentLogs={agentLogs}
+            onRequestAgentLogs={requestAgentLogs}
+            onRunLatencyTest={runLatencyTest}
+            onResetAllSettings={handleResetAllSettings}
+          />
+        </Suspense>
 
-      {/* Manual Token Entry Modal */}
-      {(status === 'unauthorized' || showAuthModal) && (
-        <ManualTokenModal
-          initialToken={token}
-          initialCode={pairingCode}
-          initialHost={host}
-          initialDeviceName={deviceName}
-          isHosted={isHosted}
-          errorMessage={connectionError}
-          isAwaitingApproval={pairingAwaitingApproval}
-          onPair={pairDevice}
-          onSave={(newToken, newHost) => {
-            setToken(newToken);
-            if (newHost) setHost(newHost);
-            setShowAuthModal(false);
-            if (isHosted) connectManually();
-          }}
-          onSaveToken={(newToken) => {
-            setToken(newToken);
-            setShowAuthModal(false);
-          }}
-          isRejected={status === 'unauthorized'}
-          onClose={() => setShowAuthModal(false)}
-        />
-      )}
-    </div>
+        {/* Manual Token Entry Modal */}
+        {(status === 'unauthorized' || showAuthModal) && (
+          <ManualTokenModal
+            initialToken={token}
+            initialCode={pairingCode}
+            initialHost={host}
+            initialDeviceName={deviceName}
+            isHosted={isHosted}
+            errorMessage={connectionError}
+            isAwaitingApproval={pairingAwaitingApproval}
+            onPair={pairDevice}
+            onSave={(newToken, newHost) => {
+              setToken(newToken);
+              if (newHost) setHost(newHost);
+              setShowAuthModal(false);
+              if (isHosted) connectManually();
+            }}
+            onSaveToken={(newToken) => {
+              setToken(newToken);
+              setShowAuthModal(false);
+            }}
+            isRejected={status === 'unauthorized'}
+            onClose={() => setShowAuthModal(false)}
+          />
+        )}
+      </div>
+    </MotionConfig>
   );
 };
 

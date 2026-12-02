@@ -44,6 +44,7 @@ export interface DesktopViewerProps {
     error?: string;
   };
   desktopSettings: DesktopSettings;
+  leftHanded?: boolean;
   onUpdateDesktopSettings: (settings: Partial<DesktopSettings>) => void;
   onClose: () => void;
   sendAbsMove: (x: number, y: number, monitorId?: string) => void;
@@ -88,6 +89,7 @@ export const DesktopViewer: React.FC<DesktopViewerProps> = ({
   monitors,
   desktopStatus,
   desktopSettings,
+  leftHanded = false,
   onUpdateDesktopSettings,
   onClose,
   sendAbsMove,
@@ -905,7 +907,9 @@ export const DesktopViewer: React.FC<DesktopViewerProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
             transition={{ duration: 0.2 }}
-            className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-[#121217]/90 border border-border/80 rounded-2xl px-2 py-1.5 shadow-2xl backdrop-blur-xl z-30"
+            className={`absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-[#121217]/90 border border-border/80 rounded-2xl px-2 py-1.5 shadow-2xl backdrop-blur-xl z-30 ${
+              leftHanded ? 'flex-row-reverse' : ''
+            }`}
           >
             {/* Disconnect Button (Always Visible) */}
             <button

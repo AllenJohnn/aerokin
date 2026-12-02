@@ -325,9 +325,10 @@ export function startServer(config: ServerConfig): {
   }, 2000);
 
   // Hook serverLogger entries to real-time dashboard event stream
-  serverLogger.on('entry', (entry) => {
+  const onLogEntry = (entry: LogEntry) => {
     broadcastDashboardEvent('log_entry', entry);
-  });
+  };
+  serverLogger.on('entry', onLogEntry);
 
   // Hook pairing approvals to dashboard event stream
   pairingManager.on('approval_requested', (req) => {
@@ -2047,6 +2048,7 @@ export function startServer(config: ServerConfig): {
 
   httpsServer.on('close', () => {
     clearInterval(serverPingInterval);
+    serverLogger.off('entry', onLogEntry);
     signalingClient?.close();
   });
 

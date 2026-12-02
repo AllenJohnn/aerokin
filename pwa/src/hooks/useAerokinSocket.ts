@@ -1108,12 +1108,8 @@ export function useAerokinSocket(): UseAerokinSocketReturn {
                 canPrev: data.canPrev ?? true,
                 capabilities: data.capabilities,
               });
-              if (typeof data.volume === 'number') {
-                const norm =
-                  data.volume <= 1.0 && data.volume > 0
-                    ? Math.round(data.volume * 100)
-                    : Math.round(data.volume);
-                setVolume(norm);
+              if (typeof data.volume === 'number' && Number.isFinite(data.volume)) {
+                setVolume(Math.max(0, Math.min(100, Math.round(data.volume))));
               }
               if (typeof data.muted === 'boolean') {
                 setMuted(data.muted);
@@ -1134,12 +1130,12 @@ export function useAerokinSocket(): UseAerokinSocketReturn {
               }
             } else if (data.type === 'desktop_stats' && data.stats) {
               setDesktopStats(data.stats);
-            } else if (data.type === 'volume' && typeof data.volume === 'number') {
-              const norm =
-                data.volume <= 1.0 && data.volume > 0
-                  ? Math.round(data.volume * 100)
-                  : Math.round(data.volume);
-              setVolume(norm);
+            } else if (
+              data.type === 'volume' &&
+              typeof data.volume === 'number' &&
+              Number.isFinite(data.volume)
+            ) {
+              setVolume(Math.max(0, Math.min(100, Math.round(data.volume))));
             } else if (data.type === 'screenshot_response') {
               setLastScreenshot(data);
             } else if (data.type === 'stats_data' && data.data) {

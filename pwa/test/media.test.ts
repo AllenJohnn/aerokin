@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { formatTime } from '../src/components/media/Timeline';
+import { isWakeLockPreferenceEnabled } from '../src/utils/wakelock';
 
 describe('Media 2.0 Timeline & Format Utilities', () => {
   it('formats seconds into m:ss and h:mm:ss timestamps correctly', () => {
@@ -41,5 +42,23 @@ describe('Media 2.0 Timeline & Format Utilities', () => {
     expect(clamp(200)).toBe(180);
     expect(clamp(0)).toBe(0);
     expect(clamp(180)).toBe(180);
+  });
+
+  it('normalizes 0..100 volume without inflating 1% to 100%', () => {
+    const normalizeVolume = (vol: number) =>
+      Math.max(0, Math.min(100, Number.isFinite(vol) ? Math.round(vol) : 0));
+
+    expect(normalizeVolume(0)).toBe(0);
+    expect(normalizeVolume(1)).toBe(1);
+    expect(normalizeVolume(0.6)).toBe(1);
+    expect(normalizeVolume(49.6)).toBe(50);
+    expect(normalizeVolume(100)).toBe(100);
+    expect(normalizeVolume(140)).toBe(100);
+    expect(normalizeVolume(-10)).toBe(0);
+    expect(normalizeVolume(NaN)).toBe(0);
+  });
+
+  it('defaults wake lock preference to true when localStorage is unavailable', () => {
+    expect(isWakeLockPreferenceEnabled()).toBe(true);
   });
 });

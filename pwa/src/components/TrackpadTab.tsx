@@ -18,6 +18,7 @@ interface TrackpadTabProps {
   isConnected: boolean;
   onOpenSettings: () => void;
   trackpadConfig?: TrackpadConfig;
+  leftHanded?: boolean;
 }
 
 const STORAGE_HINT_SEEN = 'aerokin_trackpad_hint_seen';
@@ -31,6 +32,7 @@ export const TrackpadTab: React.FC<TrackpadTabProps> = ({
   sendText,
   isConnected,
   trackpadConfig,
+  leftHanded = false,
 }) => {
   const padRef = useRef<HTMLDivElement | null>(null);
   const hiddenInputRef = useRef<HTMLInputElement | null>(null);
@@ -367,7 +369,7 @@ export const TrackpadTab: React.FC<TrackpadTabProps> = ({
       </div>
 
       {/* Left, Keyboard, and Right click bars at the bottom */}
-      <div className="flex items-center gap-2.5 pt-3">
+      <div className={`flex items-center gap-2.5 pt-3 ${leftHanded ? 'flex-row-reverse' : ''}`}>
         <button
           onClick={handleLeftClickBar}
           className="h-12 flex-1 rounded-xl border border-border bg-raised hover:bg-border text-foreground text-xs font-medium transition-transform active:scale-[0.97] min-h-[48px]"

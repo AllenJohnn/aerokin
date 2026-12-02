@@ -12,6 +12,7 @@ export interface MediaTabProps {
   nowPlaying: NowPlayingData;
   sessions: MediaSessionItem[];
   volume: number;
+  volumeStep?: number;
   muted: boolean;
   sendMedia: (action: MediaAction) => void;
   sendSeekBy: (seconds: number) => void;
@@ -26,6 +27,7 @@ export const MediaTab: React.FC<MediaTabProps> = ({
   nowPlaying,
   sessions,
   volume,
+  volumeStep = 5,
   muted,
   sendMedia,
   sendSeekBy,
@@ -128,6 +130,7 @@ export const MediaTab: React.FC<MediaTabProps> = ({
       <div className="w-full">
         <MediaSettings
           volume={volume}
+          volumeStep={volumeStep}
           muted={muted}
           seekMethod={seekMethod}
           onVolumeChange={handleVolumeChange}

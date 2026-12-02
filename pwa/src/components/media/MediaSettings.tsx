@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Slider } from '../ui/Slider';
 import { triggerHaptic } from '../../utils/haptics';
 import { SpeakerHigh, SpeakerSlash, CornersOut, Minus, Plus } from '@phosphor-icons/react';
 
 export interface MediaSettingsProps {
   volume: number;
+  volumeStep?: number;
   muted: boolean;
   seekMethod: 'auto' | 'keys';
   onVolumeChange: (level: number) => void;
@@ -15,6 +16,7 @@ export interface MediaSettingsProps {
 
 export const MediaSettings: React.FC<MediaSettingsProps> = ({
   volume,
+  volumeStep = 5,
   muted,
   seekMethod,
   onVolumeChange,
@@ -22,12 +24,66 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({
   onToggleFullscreen,
   onOpenSettingsDrawer,
 }) => {
-  // Normalize 0..1 floating volume to 0..100 integer percent
-  const normalizedVolume = Math.round(volume <= 1.0 && volume > 0 ? volume * 100 : volume);
-  const currentVolume = muted ? 0 : Math.max(0, Math.min(100, normalizedVolume));
+  const stepAmount = Math.max(1, Math.min(25, Math.round(volumeStep) || 5));
+  const normalizedVolume = Math.max(
+    0,
+    Math.min(100, Number.isFinite(volume) ? Math.round(volume) : 0)
+  );
+  const currentVolume = muted ? 0 : normalizedVolume;
 
-  const adjustVolume = (delta: number) => {
-    onVolumeChange(Math.max(0, Math.min(100, currentVolume + delta)));
+  const latestVolumeRef = useRef<number>(currentVolume);
+  latestVolumeRef.current = currentVolume;
+
+  const holdTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pointerHandledRef = useRef<boolean>(false);
+
+  const stopHoldRepeat = () => {
+    if (holdTimeoutRef.current) {
+      clearTimeout(holdTimeoutRef.current);
+      holdTimeoutRef.current = null;
+    }
+    if (holdIntervalRef.current) {
+      clearInterval(holdIntervalRef.current);
+      holdIntervalRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => stopHoldRepeat();
+  }, []);
+
+  const stepVolume = (delta: number): boolean => {
+    const next = Math.max(0, Math.min(100, latestVolumeRef.current + delta));
+    if (next === latestVolumeRef.current) {
+      return false;
+    }
+    latestVolumeRef.current = next;
+    onVolumeChange(next);
+    return true;
+  };
+
+  const handleHoldStart = (delta: number, e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    stopHoldRepeat();
+    pointerHandledRef.current = true;
+    if (!stepVolume(delta)) return;
+
+    holdTimeoutRef.current = setTimeout(() => {
+      holdIntervalRef.current = setInterval(() => {
+        if (!stepVolume(delta)) {
+          stopHoldRepeat();
+        }
+      }, 110);
+    }, 380);
+  };
+
+  const handleStepClick = (delta: number) => {
+    if (pointerHandledRef.current) {
+      pointerHandledRef.current = false;
+      return;
+    }
+    stepVolume(delta);
   };
 
   return (
@@ -55,14 +111,18 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({
           <button
             type="button"
             disabled={currentVolume <= 0}
-            onClick={() => adjustVolume(-5)}
+            onPointerDown={(e) => handleHoldStart(-stepAmount, e)}
+            onPointerUp={stopHoldRepeat}
+            onPointerLeave={stopHoldRepeat}
+            onPointerCancel={stopHoldRepeat}
+            onClick={() => handleStepClick(-stepAmount)}
             className={`h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl border border-border bg-raised text-muted-foreground flex items-center justify-center transition-colors shrink-0 ${
               currentVolume <= 0
                 ? 'opacity-30 cursor-not-allowed'
                 : 'hover:bg-border hover:text-foreground active:scale-[0.96] cursor-pointer'
             }`}
-            aria-label="Decrease volume by 5%"
-            title="Volume -5%"
+            aria-label={`Decrease volume by ${stepAmount}%`}
+            title={`Volume -${stepAmount}% (hold to repeat)`}
           >
             <Minus size={16} weight="bold" />
           </button>
@@ -79,14 +139,18 @@ export const MediaSettings: React.FC<MediaSettingsProps> = ({
           <button
             type="button"
             disabled={currentVolume >= 100}
-            onClick={() => adjustVolume(5)}
+            onPointerDown={(e) => handleHoldStart(stepAmount, e)}
+            onPointerUp={stopHoldRepeat}
+            onPointerLeave={stopHoldRepeat}
+            onPointerCancel={stopHoldRepeat}
+            onClick={() => handleStepClick(stepAmount)}
             className={`h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl border border-border bg-raised text-muted-foreground flex items-center justify-center transition-colors shrink-0 ${
               currentVolume >= 100
                 ? 'opacity-30 cursor-not-allowed'
                 : 'hover:bg-border hover:text-foreground active:scale-[0.96] cursor-pointer'
             }`}
-            aria-label="Increase volume by 5%"
-            title="Volume +5%"
+            aria-label={`Increase volume by ${stepAmount}%`}
+            title={`Volume +${stepAmount}% (hold to repeat)`}
           >
             <Plus size={16} weight="bold" />
           </button>

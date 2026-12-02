@@ -6,7 +6,21 @@
 let wakeLock: WakeLockSentinel | null = null;
 let isRequested = false;
 
+export function isWakeLockPreferenceEnabled(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return true;
+    return localStorage.getItem('aerokin_display_keep_awake') !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 export async function requestWakeLock(): Promise<void> {
+  if (!isWakeLockPreferenceEnabled()) {
+    releaseWakeLock();
+    return;
+  }
+
   isRequested = true;
   if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) {
     return;
@@ -29,6 +43,14 @@ export function releaseWakeLock(): void {
   if (wakeLock) {
     wakeLock.release().catch(() => {});
     wakeLock = null;
+  }
+}
+
+export function syncWakeLockPreference(enabled: boolean, shouldKeepAwake: boolean): void {
+  if (!enabled) {
+    releaseWakeLock();
+  } else if (shouldKeepAwake) {
+    void requestWakeLock();
   }
 }
 

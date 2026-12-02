@@ -6,6 +6,7 @@ import { DeviceInfo } from '../hooks/useAerokinSocket';
 import { DesktopSettings, QualityPresetName } from '../types/desktop';
 import { NavConfig, NavSectionId, ALL_NAV_SECTIONS } from '../types/navigation';
 import { triggerHaptic } from '../utils/haptics';
+import { syncWakeLockPreference } from '../utils/wakelock';
 import { Slider } from './ui/Slider';
 import { Switch } from './ui/Switch';
 import {
@@ -72,6 +73,13 @@ export interface SettingsDrawerProps {
   // Media
   seekMethod: 'auto' | 'keys';
   onSeekMethodChange: (method: 'auto' | 'keys') => void;
+  volumeStep?: number;
+  onVolumeStepChange?: (step: number) => void;
+  // Display & Motion
+  leftHandedLayout?: boolean;
+  onLeftHandedLayoutChange?: (enabled: boolean) => void;
+  reduceMotionOverride?: boolean;
+  onReduceMotionOverrideChange?: (enabled: boolean) => void;
   // Desktop
   desktopSettings?: DesktopSettings;
   onDesktopSettingsChange?: (settings: Partial<DesktopSettings>) => void;
@@ -110,6 +118,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onResetTrackpadConfig,
   seekMethod,
   onSeekMethodChange,
+  volumeStep: controlledVolumeStep,
+  onVolumeStepChange,
+  leftHandedLayout: controlledLeftHanded,
+  onLeftHandedLayoutChange,
+  reduceMotionOverride: controlledReduceMotion,
+  onReduceMotionOverrideChange,
   desktopSettings,
   onDesktopSettingsChange,
   deviceId,
@@ -144,9 +158,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [seekInterval, setSeekInterval] = useState<number>(() => {
     return Number(localStorage.getItem('aerokin_seek_interval') || 10);
   });
-  const [volumeStep, setVolumeStep] = useState<number>(() => {
+  const [localVolumeStep, setLocalVolumeStep] = useState<number>(() => {
     return Number(localStorage.getItem('aerokin_volume_step') || 5);
   });
+  const volumeStep = controlledVolumeStep ?? localVolumeStep;
+  const applyVolumeStep = (step: number) => {
+    setLocalVolumeStep(step);
+    localStorage.setItem('aerokin_volume_step', String(step));
+    onVolumeStepChange?.(step);
+  };
 
   // Haptics Settings
   const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(() => {
@@ -160,12 +180,25 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [keepAwake, setKeepAwake] = useState<boolean>(() => {
     return localStorage.getItem('aerokin_display_keep_awake') !== 'false';
   });
-  const [leftHandedLayout, setLeftHandedLayout] = useState<boolean>(() => {
+  const [localLeftHandedLayout, setLocalLeftHandedLayout] = useState<boolean>(() => {
     return localStorage.getItem('aerokin_left_handed') === 'true';
   });
-  const [reduceMotionOverride, setReduceMotionOverride] = useState<boolean>(() => {
+  const leftHandedLayout = controlledLeftHanded ?? localLeftHandedLayout;
+  const applyLeftHandedLayout = (enabled: boolean) => {
+    setLocalLeftHandedLayout(enabled);
+    localStorage.setItem('aerokin_left_handed', String(enabled));
+    onLeftHandedLayoutChange?.(enabled);
+  };
+
+  const [localReduceMotionOverride, setLocalReduceMotionOverride] = useState<boolean>(() => {
     return localStorage.getItem('aerokin_reduce_motion') === 'true';
   });
+  const reduceMotionOverride = controlledReduceMotion ?? localReduceMotionOverride;
+  const applyReduceMotionOverride = (enabled: boolean) => {
+    setLocalReduceMotionOverride(enabled);
+    localStorage.setItem('aerokin_reduce_motion', String(enabled));
+    onReduceMotionOverrideChange?.(enabled);
+  };
 
   // Diagnostics states
   const [events, setEvents] = useState<DiagnosticEvent[]>(() => diagnosticsLogger.getEvents());
@@ -312,8 +345,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             localStorage.setItem('aerokin_seek_interval', String(raw.media.seekInterval));
           }
           if (raw.media.volumeStep) {
-            setVolumeStep(raw.media.volumeStep);
-            localStorage.setItem('aerokin_volume_step', String(raw.media.volumeStep));
+            applyVolumeStep(Number(raw.media.volumeStep));
           }
         }
 
@@ -329,12 +361,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
         // Apply Display
         if (raw.display) {
-          setKeepAwake(Boolean(raw.display.keepAwake));
-          localStorage.setItem('aerokin_display_keep_awake', String(raw.display.keepAwake));
-          setLeftHandedLayout(Boolean(raw.display.leftHandedLayout));
-          localStorage.setItem('aerokin_left_handed', String(raw.display.leftHandedLayout));
-          setReduceMotionOverride(Boolean(raw.display.reduceMotionOverride));
-          localStorage.setItem('aerokin_reduce_motion', String(raw.display.reduceMotionOverride));
+          const nextKeepAwake = Boolean(raw.display.keepAwake);
+          setKeepAwake(nextKeepAwake);
+          localStorage.setItem('aerokin_display_keep_awake', String(nextKeepAwake));
+          syncWakeLockPreference(nextKeepAwake, status === 'connected');
+          applyLeftHandedLayout(Boolean(raw.display.leftHandedLayout));
+          applyReduceMotionOverride(Boolean(raw.display.reduceMotionOverride));
         }
 
         triggerHaptic('medium');
@@ -354,12 +386,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       onResetTrackpadConfig();
       onSeekMethodChange('auto');
       setSeekInterval(10);
-      setVolumeStep(5);
+      localStorage.setItem('aerokin_seek_interval', '10');
+      applyVolumeStep(5);
       setHapticsEnabled(true);
+      localStorage.setItem('aerokin_haptics_enabled', 'true');
       setHapticsIntensity('light');
+      localStorage.setItem('aerokin_haptics_intensity', 'light');
       setKeepAwake(true);
-      setLeftHandedLayout(false);
-      setReduceMotionOverride(false);
+      localStorage.setItem('aerokin_display_keep_awake', 'true');
+      syncWakeLockPreference(true, status === 'connected');
+      applyLeftHandedLayout(false);
+      applyReduceMotionOverride(false);
 
       if (onResetAllSettings) {
         onResetAllSettings();
@@ -907,6 +944,31 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
 
               <div className="bg-card border border-border/40 rounded-2xl p-3.5 space-y-2 text-xs">
+                <div className="font-medium text-foreground">Volume Step</div>
+                <div className="text-[11px] text-muted-foreground">
+                  Amount changed per tap or hold tick on the - / + buttons.
+                </div>
+                <div className="grid grid-cols-4 gap-2 pt-1">
+                  {[1, 2, 5, 10].map((step) => (
+                    <button
+                      key={step}
+                      onClick={() => {
+                        applyVolumeStep(step);
+                        triggerHaptic('light');
+                      }}
+                      className={`py-2 rounded-xl border text-xs font-medium font-mono transition-all ${
+                        volumeStep === step
+                          ? 'border-[#FF5A1F] bg-[#FF5A1F]/10 text-[#FF5A1F]'
+                          : 'border-border/40 bg-secondary/40 text-foreground'
+                      }`}
+                    >
+                      {step}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-card border border-border/40 rounded-2xl p-3.5 space-y-2 text-xs">
                 <div className="font-medium text-foreground">Seek Method</div>
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <button
@@ -1029,6 +1091,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     onCheckedChange={(checked) => {
                       setKeepAwake(checked);
                       localStorage.setItem('aerokin_display_keep_awake', String(checked));
+                      syncWakeLockPreference(checked, status === 'connected');
                     }}
                   />
                 </div>
@@ -1043,8 +1106,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   <Switch
                     checked={leftHandedLayout}
                     onCheckedChange={(checked) => {
-                      setLeftHandedLayout(checked);
-                      localStorage.setItem('aerokin_left_handed', String(checked));
+                      applyLeftHandedLayout(checked);
                     }}
                   />
                 </div>
@@ -1059,8 +1121,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   <Switch
                     checked={reduceMotionOverride}
                     onCheckedChange={(checked) => {
-                      setReduceMotionOverride(checked);
-                      localStorage.setItem('aerokin_reduce_motion', String(checked));
+                      applyReduceMotionOverride(checked);
                     }}
                   />
                 </div>
@@ -1157,11 +1218,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <div className="bg-card border border-border/40 rounded-2xl p-3.5 space-y-2 text-[11px] text-muted-foreground">
                 <div className="flex items-center gap-1.5 font-medium text-foreground">
                   <Shield size={14} className="text-emerald-400" />
-                  <span>Strict LAN Isolation</span>
+                  <span>Local-First &amp; Encrypted</span>
                 </div>
                 <p>
-                  No internet access, cloud relay, STUN/TURN, or third-party telemetry. All
-                  communications stay 100% on your local Wi-Fi network.
+                  Direct TLS connection on your local Wi-Fi by default, with optional end-to-end
+                  encrypted WebRTC remote access when enabled on your PC.
                 </p>
               </div>
             </div>

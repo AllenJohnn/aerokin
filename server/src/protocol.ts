@@ -121,7 +121,7 @@ export type ValidClientMessage =
   | {
       type: 'desktop_start';
       monitorId?: string;
-      preset?: 'low' | 'balanced' | 'high' | 'ultra';
+      preset?: 'low' | 'tiny' | 'fast' | 'balanced' | 'high' | 'ultra';
       customScale?: number;
       customFps?: number;
       codec?: 'h264' | 'mjpeg';
@@ -420,10 +420,10 @@ export function validateClientMessage(raw: unknown): ValidClientMessage | null {
     }
 
     case 'desktop_start': {
-      let preset: 'low' | 'balanced' | 'high' | 'ultra' | undefined = undefined;
+      let preset: 'low' | 'tiny' | 'fast' | 'balanced' | 'high' | 'ultra' | undefined = undefined;
       if (typeof msg.preset === 'string') {
-        if (['low', 'balanced', 'high', 'ultra'].includes(msg.preset)) {
-          preset = msg.preset as 'low' | 'balanced' | 'high' | 'ultra';
+        if (['low', 'tiny', 'fast', 'balanced', 'high', 'ultra'].includes(msg.preset)) {
+          preset = msg.preset as 'low' | 'tiny' | 'fast' | 'balanced' | 'high' | 'ultra';
         }
       }
       let monitorId: string | undefined = undefined;

@@ -25,6 +25,24 @@ describe('AEROKIN Desktop Protocol Validation & Limits', () => {
       });
     });
 
+    it('accepts all desktop quality presets including fast and tiny', () => {
+      for (const preset of ['low', 'tiny', 'fast', 'balanced', 'high', 'ultra'] as const) {
+        const msg = validateClientMessage({
+          type: 'desktop_start',
+          preset,
+        });
+        expect(msg).toEqual({
+          type: 'desktop_start',
+          monitorId: undefined,
+          preset,
+          customScale: undefined,
+          customFps: undefined,
+          codec: undefined,
+          viewOnly: undefined,
+        });
+      }
+    });
+
     it('clamps customScale and customFps to valid ranges', () => {
       const msg = validateClientMessage({
         type: 'desktop_start',
